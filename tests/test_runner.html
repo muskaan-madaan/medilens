@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>MediLens Automated Unit Tests</title>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 24px; max-width: 820px; margin: 0 auto; }
+    .pass { color: #15803d; }
+    .fail { color: #b91c1c; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>MediLens Vision AI &amp; Scheduler Tests</h1>
+  <div id="summary">Running...</div>
+  <ul id="results"></ul>
+
+  <script type="module">
+    import { parseJsonFromVisionModel, normalizeVisionResponse, GEMINI_RESPONSE_SCHEMA } from '../js/visionApi.js?v=18';
+    import {
+      buildDailyTimeline,
+      buildFridgeChartData,
+      buildMultiDayPlan,
+      countScheduledIcsEvents,
+      getLocalIsoDate,
+      generateICS,
+      generatePlainTextSchedule,
+      DEFAULT_ROUTINE,
+    } from '../js/scheduler.js?v=17';
+
+    const tests = [];
+    function test(name, fn) {
+      tests.push({ name, fn });
+    }
+    function assert(cond, msg) {
+      if (!cond) throw new Error(msg || 'Assertion failed');
+    }
+
+    test('Parses fenced or raw JSON returned by Vision AI APIs', () => {
+      const fenced = '```json\n{"metadata":{"doctorName":"Dr. Nair"},"medications":[{"name":"Amoxicillin","strength":"500mg","form":"Tablet","slots":{"morning":1,"afternoon":0,"evening":0,"night":1,"bedtime":0},"isPRN":false,"mealRelation":"after_food","durationDays":5,"confidence":"high"}]}\n```';
+      const parsed = parseJsonFromVisionModel(fenced);
+      assert(parsed.metadata.doctorName === 'Dr. Nair', 'Expected doctorName');
+      assert(parsed.medications.length === 1, 'Expected 1 medication');
+      assert(GEMINI_RESPONSE_SCHEMA.properties.medications.type === 'ARRAY', 'Valid Gemini schema');
+    });
+
+    test('Normalizes Vision AI JSON, strips verbose PRN doseText, preserves doseAmount & inferred duration', () => {
+      const rawAi = {
+        metadata: { doctorName: 'Dr. Priya Nair, MD', patientName: 'Rohan Sharma' },
+        medications: [
+          {
+            name: 'Amoxicillin',
+            strength: '500mg',
+            form: 'Tablet',
+            doseText: '2 tablets',
+            slots: { morning: 2, afternoon: 0, evening: 0, night: 2, bedtime: 0 },
+            isPRN: false,
+            mealRelation: 'after_food',
+            durationDays: 5,
+            durationInferred: false,
+            confidence: 'high',
+          },
+          {
+            name: 'Paracetamol',
+            strength: '650 mg',
+            form: 'Tablet',
+            doseText: 'SOS After food — For fever > 100 F, max 3/day',
+            slots: { morning: 0, afternoon: 0, evening: 0, night: 0, bedtime: 0 },
+            isPRN: true,
+            mealRelation: 'after_food',
+            durationInferred: true,
+            notes: 'For fever > 100 F',
+            confidence: 'high',
+          },
+        ],
+      };
+
+      const res = normalizeVisionResponse(rawAi);
+      assert(res.medications.length === 2, 'Expected 2 meds');
+      assert(res.medications[0].doseAmount === 2 && res.medications[0].doseText === '2 tablets', 'Preserves 2 tablets dose');
+      assert(res.medications[0].durationInferred === false, 'Explicit duration');
+      assert(res.medications[1].doseText === '1 tablet', `Sanitized verbose PRN doseText, got "${res.medications[1].doseText}"`);
+      assert(res.medications[1].durationInferred === true, 'Flagged inferred duration');
+    });
+
+    test('Builds chronological Daily Timeline and Fridge Chart with Early Morning separation', () => {
+      const { medications } = normalizeVisionResponse({
+        metadata: {},
+        medications: [
+          {
+            name: 'Pantoprazole',
+            strength: '40 mg',
+            form: 'Tablet',
+            slots: { morning: 1, afternoon: 0, evening: 0, night: 0, bedtime: 0 },
+            isPRN: false,
+            mealRelation: 'empty_stomach',
+            durationDays: 7,
+          },
+          {
+            name: 'Amoxicillin',
+            strength: '500 mg',
+            form: 'Tablet',
+            slots: { morning: 1, afternoon: 0, evening: 0, night: 1, bedtime: 0 },
+            isPRN: false,
+            mealRelation: 'after_food',
+            durationDays: 5,
+          },
+          {
+            name: 'Paracetamol',
+            strength: '650 mg',
+            form: 'Tablet',
+            slots: { morning: 0, afternoon: 0, evening: 0, night: 0, bedtime: 0 },
+            isPRN: true,
+            mealRelation: 'after_food',
+            durationDays: 7,
+          },
+        ],
+      });
+
+      const day1 = buildDailyTimeline(medications, DEFAULT_ROUTINE, 1);
+      assert(day1.buckets.length === 3, `Expected 3 buckets, got ${day1.buckets.length}`);
+      assert(day1.buckets[0].time === '07:30' && day1.buckets[0].items[0].med.name === 'Pantoprazole', 'Early morning first');
+      assert(day1.buckets[1].time === '08:45' && day1.buckets[1].items[0].med.name === 'Amoxicillin', 'Morning after food second');
+      assert(day1.prnItems.length === 1 && day1.prnItems[0].doseLabel === '1 tablet', 'PRN concise dose');
+
+      const fridge = buildFridgeChartData(medications, DEFAULT_ROUTINE);
+      assert(fridge.columns[0].key === 'early_morning', 'Fridge Chart includes Early Morning column');
+      assert(fridge.rows[0].cols.early_morning.time12h === '7:30 AM', 'Pantoprazole at 7:30 AM in Early Morning');
+      assert(fridge.rows[1].cols.morning.time12h === '8:45 AM', 'Amoxicillin at 8:45 AM in Morning');
+    });
+
+    test('Generates multi-day plan, valid .ics calendar, event count guard, local date, and plain-text schedule', () => {
+      const { medications, metadata } = normalizeVisionResponse({
+        metadata: { doctorName: 'Dr. Nair' },
+        medications: [
+          {
+            name: 'Amoxicillin',
+            strength: '500mg',
+            form: 'Tablet',
+            slots: { morning: 1, afternoon: 0, evening: 0, night: 1, bedtime: 0 },
+            isPRN: false,
+            mealRelation: 'after_food',
+            durationDays: 5,
+          },
+        ],
+      });
+
+      assert(countScheduledIcsEvents(medications) === 2, 'Expected 2 scheduled events');
+      assert(/^\d{4}-\d{2}-\d{2}$/.test(getLocalIsoDate()), 'Local ISO date format');
+
+      const plan = buildMultiDayPlan(medications, '2026-12-28');
+      assert(plan.days.length === 5 && plan.rows[0].cells[4].isLastDay === true, 'Multi-day matrix 5 days');
+
+      const ics = generateICS(medications, DEFAULT_ROUTINE, '2026-12-28', metadata);
+      assert(ics.includes('BEGIN:VCALENDAR') && ics.includes('RRULE:FREQ=DAILY;COUNT=5') && ics.includes('BEGIN:VALARM'), 'Valid ICS output');
+
+      const txt = generatePlainTextSchedule(medications, DEFAULT_ROUTINE, metadata);
+      assert(txt.includes('Amoxicillin 500 mg') && txt.includes('8:45 AM') && txt.includes('8:45 PM'), 'Plain text summary');
+    });
+
+    test('Preserves multi-step verification fields, safetyWarnings, and disclaimer', () => {
+      const res = normalizeVisionResponse({
+        metadata: { diagnosis: 'Fever', symptoms: ['fever'] },
+        medications: [
+          {
+            confirmed_name: 'Amoxicillin',
+            raw_name: 'Amox',
+            strength: '500mg',
+            form: 'Capsule',
+            slots: { morning: 1, afternoon: 0, evening: 0, night: 1, bedtime: 0 },
+            isPRN: false,
+            mealRelation: 'after_food',
+            durationDays: 5,
+            confidence_score: 74,
+            needs_human_review: true,
+            verification_source: 'rxnorm+openfda',
+            reasoning: 'Verified antibiotic.',
+          },
+        ],
+        safetyWarnings: [{ type: 'duplicate_ingredient', severity: 'high', medications: ['A', 'B'], message: 'Check duplicate.' }],
+        disclaimer: 'Custom disclaimer text.',
+      });
+      assert(res.medications[0].confidence_score === 74, 'Preserves confidence_score');
+      assert(res.medications[0].needs_human_review === true, 'Preserves needs_human_review');
+      assert(res.medications[0].verification_source === 'rxnorm+openfda', 'Preserves verification_source');
+      assert(res.safetyWarnings.length === 1, 'Preserves safetyWarnings');
+      assert(res.disclaimer === 'Custom disclaimer text.', 'Preserves disclaimer');
+    });
+
+    const ul = document.getElementById('results');
+    let passed = 0;
+    for (const t of tests) {
+      const li = document.createElement('li');
+      try {
+        t.fn();
+        passed++;
+        li.className = 'pass';
+        li.textContent = `PASS: ${t.name}`;
+      } catch (err) {
+        li.className = 'fail';
+        li.textContent = `FAIL: ${t.name} — ${err.message}`;
+      }
+      ul.appendChild(li);
+    }
+    const summary = document.getElementById('summary');
+    summary.textContent = `${passed}/${tests.length} tests passed`;
+    summary.dataset.status = passed === tests.length ? 'ALL_PASS' : 'FAILED';
+  </script>
+</body>
+</html>

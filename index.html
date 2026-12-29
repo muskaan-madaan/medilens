@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MediLens — Prescription Photo to Medication Schedule</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b5d51'/%3E%3Cg fill='none' stroke='%23fffdf9' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 11V8a2 2 0 0 1 2-2h3M21 6h3a2 2 0 0 1 2 2v3M26 21v3a2 2 0 0 1-2 2h-3M11 26H8a2 2 0 0 1-2-2v-3'/%3E%3Ccircle cx='16' cy='16' r='6'/%3E%3Cpath d='M16 13.2v5.6M13.2 16h5.6'/%3E%3C/g%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=IBM+Plex+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css?v=27" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- Top Navigation Header -->
+  <header class="app-header no-print">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 8V5a2 2 0 0 1 2-2h3" />
+            <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+            <path d="M21 16v3a2 2 0 0 1-2 2h-3" />
+            <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+            <circle cx="12" cy="12" r="5.2" />
+            <path d="M12 9.4v5.2M9.4 12h5.2" />
+          </svg>
+        </div>
+        <div>
+          <span class="brand-name">MediLens</span>
+          <span class="brand-tagline">Prescription to Schedule</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" id="btn-high-contrast" class="btn btn-outline btn-contrast-toggle" aria-pressed="false">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" />
+          </svg>
+          <span id="high-contrast-label" class="contrast-label-full">High Contrast: Off</span>
+          <span id="high-contrast-short" class="contrast-label-short" aria-hidden="true">Contrast</span>
+        </button>
+
+        <button type="button" id="btn-new-rx" class="btn btn-outline hidden">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          <span class="new-rx-full">New Prescription</span>
+          <span class="new-rx-short" aria-hidden="true">New</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container main-content">
+    <!-- Toast Notification (supports Undo actions) -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite">
+      <span id="toast-message"></span>
+      <button type="button" id="toast-action" class="toast-action-btn hidden"></button>
+    </div>
+
+    <!-- 3-Step Flow Stepper -->
+    <nav id="app-stepper" class="stepper no-print" aria-label="Progress steps">
+      <ol class="stepper-list">
+        <li class="stepper-item">
+          <button type="button" class="step-btn active" data-step="upload" aria-current="step">
+            <span class="step-num" aria-hidden="true">1</span>
+            <span class="step-label-full">Upload Prescription</span>
+            <span class="step-label-short" aria-hidden="true">Upload</span>
+          </button>
+        </li>
+        <li class="stepper-connector" data-connector="1" aria-hidden="true"><span class="stepper-connector-fill"></span></li>
+        <li class="stepper-item">
+          <button type="button" class="step-btn" data-step="review" disabled>
+            <span class="step-num" aria-hidden="true">2</span>
+            <span class="step-label-full">Review &amp; Edit</span>
+            <span class="step-label-short" aria-hidden="true">Review</span>
+          </button>
+        </li>
+        <li class="stepper-connector" data-connector="2" aria-hidden="true"><span class="stepper-connector-fill"></span></li>
+        <li class="stepper-item">
+          <button type="button" class="step-btn" data-step="schedule" disabled>
+            <span class="step-num" aria-hidden="true">3</span>
+            <span class="step-label-full">Medication Schedule</span>
+            <span class="step-label-short" aria-hidden="true">Schedule</span>
+          </button>
+        </li>
+      </ol>
+    </nav>
+
+    <!-- Swipe Stage Wrapping All Screens -->
+    <div id="screen-stage" class="screen-stage">
+    <!-- =========================================================
+         SCREEN 1: UPLOAD / CAMERA INPUT
+    ========================================================== -->
+    <section id="screen-upload" class="upload-section no-print" aria-labelledby="hero-heading">
+      <div class="hero-copy">
+        <h1 id="hero-heading" tabindex="-1">Turn a doctor's prescription photo into a clear daily schedule</h1>
+      </div>
+
+      <!-- Persistent Error Recovery Banner (shown if a scan fails) -->
+      <div id="upload-error-banner" class="error-banner hidden" role="alert">
+        <div class="error-banner-body">
+          <strong id="upload-error-title">Could not read prescription photo</strong>
+          <p id="upload-error-text"></p>
+          <ul id="upload-error-tips" class="error-tips-list hidden"></ul>
+        </div>
+        <div class="error-banner-actions">
+          <button type="button" id="btn-retry-last-photo" class="btn btn-primary btn-sm hidden">Try Again</button>
+          <button type="button" id="btn-error-manual" class="btn btn-outline btn-sm">Enter Manually</button>
+          <button type="button" id="btn-dismiss-upload-error" class="icon-btn" aria-label="Dismiss error">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="card upload-card">
+        <div class="upload-panel">
+          <div id="dropzone" class="dropzone">
+            <input type="file" id="file-input" accept="image/*" class="sr-only" tabindex="-1" aria-hidden="true" />
+            <input type="file" id="camera-input" accept="image/*" capture="environment" class="sr-only" tabindex="-1" aria-hidden="true" />
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+            </div>
+            <p class="dropzone-title">Drop your prescription photo here</p>
+            <p class="dropzone-hint">Supports handwritten or printed JPG, PNG, WebP, camera capture, or paste (Ctrl+V)</p>
+            <div class="dropzone-actions">
+              <button type="button" id="btn-choose-file" class="btn btn-primary">Choose Photo</button>
+              <button type="button" id="btn-take-photo" class="btn btn-outline">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+                Use Camera
+              </button>
+            </div>
+          </div>
+
+          <div class="upload-trust-row">
+            <p class="trust-note">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              <span>Analyzed securely to build your schedule and never stored on our servers. Flat paper &amp; bright light give the cleanest reading.</span>
+            </p>
+            <button type="button" id="btn-enter-manual" class="link-btn">Enter medicines manually →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SCANNING TRANSITION (BETWEEN SCREEN 1 & SCREEN 2)
+    ========================================================== -->
+    <section id="screen-scanning" class="card scanning-card hidden no-print" aria-live="polite">
+      <div class="scanning-inner">
+        <div class="scanning-preview-wrap">
+          <img id="scanning-thumb" alt="Uploaded prescription preview" class="scanning-thumb" />
+          <div class="scan-reticle" aria-hidden="true">
+            <span class="reticle-corner tl"></span>
+            <span class="reticle-corner tr"></span>
+            <span class="reticle-corner bl"></span>
+            <span class="reticle-corner br"></span>
+          </div>
+          <div class="scan-beam" aria-hidden="true"></div>
+        </div>
+        <div class="scanning-status">
+          <div class="spinner-row">
+            <span class="scan-pulse-dot" aria-hidden="true"></span>
+            <h1 id="scan-stage-title" class="scan-heading" tabindex="-1">Reading your prescription...</h1>
+          </div>
+          <p id="scan-stage-detail" class="muted scan-detail-text">Preparing prescription photo...</p>
+
+          <div class="progress-track" role="progressbar" aria-labelledby="scan-stage-title" aria-valuemin="0" aria-valuemax="100" aria-valuenow="15" id="scan-progress-bar">
+            <div class="progress-fill" id="scan-progress-fill" style="transform: scaleX(0.15)"></div>
+          </div>
+
+          <ol class="scan-steps" aria-label="Reading progress stages">
+            <li class="scan-step active" data-scan-step="1">
+              <span class="scan-step-indicator" aria-hidden="true"></span>
+              <span>Optimizing prescription photograph</span>
+            </li>
+            <li class="scan-step" data-scan-step="2">
+              <span class="scan-step-indicator" aria-hidden="true"></span>
+              <span>Reading handwriting, strengths &amp; dosages</span>
+            </li>
+            <li class="scan-step" data-scan-step="3">
+              <span class="scan-step-indicator" aria-hidden="true"></span>
+              <span>Organizing meal timings &amp; daily schedule</span>
+            </li>
+          </ol>
+
+          <div class="scan-footer-row">
+            <p class="scan-footnote">Next, you'll verify and edit every medicine before viewing your schedule.</p>
+            <button type="button" id="btn-cancel-scan" class="btn btn-outline btn-sm">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SCREEN 2: REVIEW & EDIT EXTRACTED PRESCRIPTION INFO
+    ========================================================== -->
+    <section id="screen-review" class="review-screen hidden no-print" aria-labelledby="review-heading">
+      <!-- Eye-Catching Clinical Safety Banner -->
+      <div class="safety-banner" role="alert">
+        <div class="safety-icon-badge" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+            <line x1="12" y1="9" x2="12" y2="13" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+        </div>
+        <div class="safety-copy">
+          <p class="safety-headline">Verify every detail against your original prescription</p>
+          <p class="safety-detail">Check each <strong>medicine name</strong>, <strong>strength</strong>, <strong>dose quantity</strong>, <strong>time of day</strong>, and <strong>duration</strong> before continuing to your schedule.</p>
+        </div>
+      </div>
+
+      <!-- Safety Warnings Banner (duplicate ingredients / obvious interactions) -->
+      <div id="safety-warnings-banner" class="safety-warnings-card hidden" role="alert"></div>
+
+      <!-- Review Inline Error Banner (validation or re-scan failure) -->
+      <div id="review-error-banner" class="error-banner hidden" role="alert">
+        <div class="error-banner-body">
+          <strong id="review-error-title">Please fix highlighted items</strong>
+          <p id="review-error-text"></p>
+        </div>
+        <button type="button" id="btn-dismiss-review-error" class="icon-btn" aria-label="Dismiss message">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Review Header -->
+      <div class="review-title-block">
+        <h1 id="review-heading" tabindex="-1">Review &amp; Edit Extracted Details</h1>
+        <p id="review-subtitle" class="card-sub">Compare side-by-side with your original prescription photo and adjust anything that looks off.</p>
+      </div>
+
+      <!-- Mobile Sticky Photo Toggle (shown on <=960px when a photo exists) -->
+      <div id="mobile-photo-bar" class="mobile-photo-bar hidden">
+        <button type="button" id="btn-toggle-mobile-photo" class="btn btn-outline btn-sm" aria-expanded="true" aria-controls="photo-inspector-card">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <path d="M21 15l-5-5L5 21" />
+          </svg>
+          <span id="mobile-photo-toggle-label">Hide Prescription Photo</span>
+        </button>
+      </div>
+
+      <!-- Missing Photo Notice (if reloaded in a new session where sessionStorage is empty) -->
+      <div id="photo-missing-notice" class="info-banner hidden">
+        <span>Original prescription photo is not cached after a new session.</span>
+        <button type="button" id="btn-reattach-photo" class="btn btn-outline btn-sm">Re-attach Photo</button>
+      </div>
+
+      <!-- Two-Column Photo + Editable Details & Medicines -->
+      <div id="review-grid" class="review-grid">
+        <!-- Left: Sticky Original Photo Inspector -->
+        <aside id="photo-inspector-card" class="card inspector-card sticky-inspector hidden" aria-label="Original prescription photo">
+          <div class="card-header-row inspector-header-row">
+            <h2>Original Prescription Photo</h2>
+            <div class="inspector-controls">
+              <button type="button" id="btn-zoom-out" class="icon-btn" title="Zoom out" aria-label="Zoom out">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+              </button>
+              <span id="zoom-label" class="zoom-label">100%</span>
+              <button type="button" id="btn-zoom-in" class="icon-btn" title="Zoom in" aria-label="Zoom in">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+              </button>
+              <button type="button" id="btn-rotate" class="btn btn-subtle btn-sm inspector-tool-btn" title="Rotate photo 90 degrees">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                  <path d="M21 3v5h-5" />
+                </svg>
+                Rotate
+              </button>
+              <button type="button" id="btn-contrast" class="btn btn-subtle btn-sm inspector-tool-btn" aria-pressed="false" title="Boost ink contrast on the photo">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" />
+                </svg>
+                Enhance Ink
+              </button>
+            </div>
+          </div>
+          <div class="inspector-viewport inspector-viewport-tall" id="inspector-viewport">
+            <div class="inspector-stage" id="inspector-stage">
+              <img id="inspector-image" alt="Uploaded doctor's prescription" class="inspector-image" />
+            </div>
+          </div>
+          <div class="inspector-footer">
+            <button type="button" id="btn-rescan" class="btn btn-subtle btn-sm">Re-read Photo</button>
+            <span class="muted inspector-tip">Rotate if sideways before re-reading</span>
+          </div>
+        </aside>
+
+        <!-- Right: Prescription Details + Extracted Medicines -->
+        <div class="review-right-stack">
+          <!-- Collapsible Editable Prescription Metadata -->
+          <details id="metadata-details" class="card metadata-card" open>
+            <summary class="card-header-row metadata-summary">
+              <h2>Prescription Details</h2>
+              <span class="summary-right">
+                <span class="muted summary-hint">Patient, doctor, date &amp; reason</span>
+                <svg class="summary-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </span>
+            </summary>
+            <div class="metadata-grid">
+              <label class="mini-label">
+                Patient Name
+                <input type="text" id="meta-patient" class="text-input" placeholder="e.g. Rohan Sharma" />
+              </label>
+              <label class="mini-label">
+                Doctor Name
+                <input type="text" id="meta-doctor" class="text-input" placeholder="e.g. Dr. Priya Nair" />
+              </label>
+              <label class="mini-label">
+                Prescription Date
+                <input type="text" id="meta-date" class="text-input" placeholder="e.g. 28 Dec 2026" />
+              </label>
+              <label class="mini-label">
+                Diagnosis / Reason
+                <input type="text" id="meta-diagnosis" class="text-input" placeholder="Optional" />
+              </label>
+            </div>
+          </details>
+
+          <!-- Extracted Medicines Editor -->
+          <div class="card review-card">
+            <div class="card-header-row">
+              <div>
+                <h2>Extracted Medicines (<span id="med-count">0</span>)</h2>
+                <p class="card-sub">Verify each name, dose quantity, meal timing, and schedule</p>
+              </div>
+              <button type="button" id="btn-add-med" class="btn btn-outline btn-sm">+ Add Medicine</button>
+            </div>
+            <div id="med-editor-list" class="med-editor-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Consistent Bottom Navigation Bar -->
+      <div class="screen-footer-bar">
+        <button type="button" id="btn-review-back-bottom" class="btn btn-outline btn-lg">← Back to Upload</button>
+        <button type="button" id="btn-to-schedule-bottom" class="btn btn-primary btn-lg">Continue to Medication Schedule →</button>
+      </div>
+
+      <p id="review-disclaimer" class="medical-disclaimer"></p>
+    </section>
+
+    <!-- =========================================================
+         SCREEN 3: CLEAN MEDICATION SCHEDULE
+    ========================================================== -->
+    <section id="screen-schedule" class="schedule-screen hidden" aria-labelledby="rx-summary-title">
+      <!-- Summary & Export Header Bar -->
+      <div class="card summary-bar">
+        <div class="summary-meta">
+          <div class="summary-title-row">
+            <h1 id="rx-summary-title" tabindex="-1">Your Medication Schedule</h1>
+          </div>
+          <div id="rx-meta-chips" class="meta-chips"></div>
+        </div>
+
+        <div class="summary-actions-row no-print">
+          <button type="button" id="btn-edit-details" class="btn btn-subtle">
+            ← Edit Medicines
+          </button>
+
+          <div class="export-actions">
+            <button type="button" id="btn-copy-text" class="btn btn-outline">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+              Copy Text
+            </button>
+            <button type="button" id="btn-export-ics" class="btn btn-outline">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+              Add to Calendar
+            </button>
+            <button type="button" id="btn-print" class="btn btn-primary">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="6 9 6 2 18 2 18 9" />
+                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                <rect x="6" y="14" width="12" height="8" />
+              </svg>
+              Print / PDF
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Safety Warnings Banner (persisted from analysis) -->
+      <div id="schedule-warnings-banner" class="safety-warnings-card hidden no-print" role="alert"></div>
+
+      <!-- Routine & View Controls -->
+      <div class="card schedule-controls-card no-print">
+        <div class="schedule-controls-top">
+          <div class="view-tabs" role="tablist" aria-label="Schedule display views">
+            <button type="button" role="tab" id="view-tab-timeline" aria-selected="true" aria-controls="view-timeline" tabindex="0" class="view-tab active" data-view="timeline">Daily Timeline</button>
+            <button type="button" role="tab" id="view-tab-multiday" aria-selected="false" aria-controls="view-multiday" tabindex="-1" class="view-tab" data-view="multiday">Day-by-Day Plan</button>
+            <button type="button" role="tab" id="view-tab-fridge" aria-selected="false" aria-controls="view-fridge" tabindex="-1" class="view-tab" data-view="fridge">Fridge Chart</button>
+          </div>
+
+          <div class="date-controls">
+            <button type="button" id="btn-toggle-routine" class="btn btn-subtle" aria-expanded="false" aria-controls="routine-drawer">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+              Meal Times
+            </button>
+          </div>
+        </div>
+
+        <!-- Collapsible Meal & Sleep Time Customizer -->
+        <div id="routine-drawer" class="routine-drawer hidden">
+          <p class="routine-hint">Adjust your usual meal &amp; sleep times — "Before food" schedules 30 min prior and "After food" schedules 15 min after each meal.</p>
+          <div class="routine-grid">
+            <label class="time-field">
+              <span>Before Breakfast</span>
+              <input type="time" data-routine="beforeBreakfast" />
+            </label>
+            <label class="time-field">
+              <span>Breakfast</span>
+              <input type="time" data-routine="breakfast" />
+            </label>
+            <label class="time-field">
+              <span>Lunch</span>
+              <input type="time" data-routine="lunch" />
+            </label>
+            <label class="time-field">
+              <span>Evening</span>
+              <input type="time" data-routine="evening" />
+            </label>
+            <label class="time-field">
+              <span>Dinner</span>
+              <input type="time" data-routine="dinner" />
+            </label>
+            <label class="time-field">
+              <span>Bedtime</span>
+              <input type="time" data-routine="bedtime" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- View 1: Daily Timeline -->
+      <div id="view-timeline" role="tabpanel" aria-labelledby="view-tab-timeline" class="schedule-view">
+        <h2 class="sr-only">Daily Timeline</h2>
+        <div class="card timeline-header-card no-print">
+          <div class="daily-progress">
+            <div class="daily-progress-text">
+              <span id="taken-count-label" aria-live="polite">0 of 0 doses taken</span>
+              <button type="button" id="btn-reset-checks" class="link-btn hidden">Reset</button>
+            </div>
+            <div class="mini-progress-track">
+              <div class="mini-progress-fill" id="taken-progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="timeline-container" class="timeline-container"></div>
+      </div>
+
+      <!-- View 2: Day-by-Day Multi-Day Plan -->
+      <div id="view-multiday" role="tabpanel" aria-labelledby="view-tab-multiday" class="schedule-view hidden">
+        <div class="card multiday-card">
+          <div class="card-header-row">
+            <div>
+              <h2>Multi-Day Course Overview</h2>
+              <p class="card-sub">Track when shorter courses finish while longer courses continue</p>
+            </div>
+          </div>
+          <div class="legend-bar" aria-label="Table key">
+            <span class="legend-item"><span class="day-cell-active">2×</span> Active day (doses/day)</span>
+            <span class="legend-item"><span class="day-cell-active last-day">2×</span> Final day of course</span>
+            <span class="legend-item"><span class="day-cell-active prn">PRN</span> As needed</span>
+          </div>
+          <div id="multiday-container" class="table-scroll"></div>
+        </div>
+      </div>
+
+      <!-- View 3: Printable Fridge Chart -->
+      <div id="view-fridge" role="tabpanel" aria-labelledby="view-tab-fridge" class="schedule-view hidden">
+        <div class="card fridge-card">
+          <div class="card-header-row">
+            <div>
+              <h2>Medication Fridge Chart</h2>
+              <p class="card-sub">At-a-glance daily grid with exact meal-adjusted times</p>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm no-print" id="btn-print-fridge">Print 1-Page Chart</button>
+          </div>
+          <div id="fridge-container" class="table-scroll"></div>
+        </div>
+      </div>
+
+      <!-- Dedicated Print-Only Clean Sheet -->
+      <div id="print-sheet" class="print-only"></div>
+
+      <p id="schedule-disclaimer" class="medical-disclaimer no-print"></p>
+    </section>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       CONFIRMATION DIALOG (DESTRUCTIVE ACTIONS)
+  ========================================================== -->
+  <dialog id="confirm-dialog" class="modal-dialog confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="confirm-title">Confirm Action</h2>
+        <button type="button" id="btn-close-confirm" class="icon-btn" aria-label="Close dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-message" class="confirm-text"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-confirm-cancel" class="btn btn-subtle">Cancel</button>
+        <button type="button" id="btn-confirm-ok" class="btn btn-danger">Continue</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- =========================================================
+       CAMERA CAPTURE DIALOG (LIVE DEVICE CAMERA)
+  ========================================================== -->
+  <dialog id="camera-dialog" class="modal-dialog camera-dialog" aria-labelledby="camera-modal-title">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="camera-header-left">
+          <h2 id="camera-modal-title">Capture Prescription Photo</h2>
+        </div>
+        <div class="camera-header-right">
+          <div id="camera-device-wrap" class="hidden">
+            <label for="camera-device-select" class="sr-only">Select camera</label>
+            <select id="camera-device-select" class="select-compact camera-select"></select>
+          </div>
+          <button type="button" id="btn-close-camera" class="icon-btn" aria-label="Close camera">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="camera-body">
+        <!-- Stage A: Live Viewfinder -->
+        <div id="camera-live-stage" class="camera-stage">
+          <div class="viewfinder-wrap">
+            <video id="camera-video" class="camera-video" autoplay playsinline muted></video>
+            <div class="camera-guide" aria-hidden="true">
+              <span class="guide-corner tl"></span>
+              <span class="guide-corner tr"></span>
+              <span class="guide-corner bl"></span>
+              <span class="guide-corner br"></span>
+              <span class="guide-caption">Align prescription inside frame • Good lighting helps accuracy</span>
+            </div>
+            <div id="camera-loading-badge" class="camera-loading-badge">
+              <span class="spinner" aria-hidden="true"></span>
+              <span>Starting camera...</span>
+            </div>
+            <div id="camera-flash" class="camera-flash" aria-hidden="true"></div>
+          </div>
+
+          <div class="camera-controls-bar">
+            <button type="button" id="btn-camera-flip" class="btn btn-outline hidden">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10" />
+                <polyline points="1 20 1 14 7 14" />
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+              </svg>
+              Switch Camera
+            </button>
+
+            <button type="button" id="btn-camera-shutter" class="btn btn-primary btn-shutter" disabled>
+              <span class="shutter-ring" aria-hidden="true"></span>
+              Capture Photo
+            </button>
+
+            <button type="button" id="btn-camera-fallback-inline" class="btn btn-subtle" title="Use native file or camera picker">
+              Upload File Instead
+            </button>
+          </div>
+        </div>
+
+        <!-- Stage B: Review Captured Photo -->
+        <div id="camera-review-stage" class="camera-stage hidden">
+          <div class="viewfinder-wrap review-wrap">
+            <img id="camera-preview-img" alt="Captured prescription preview" class="camera-preview-img" />
+          </div>
+          <div class="camera-controls-bar">
+            <button type="button" id="btn-camera-retake" class="btn btn-outline">Retake</button>
+            <button type="button" id="btn-camera-rotate" class="btn btn-subtle">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                <path d="M21 3v5h-5" />
+              </svg>
+              Rotate 90°
+            </button>
+            <button type="button" id="btn-camera-use" class="btn btn-primary">
+              Use &amp; Read Prescription →
+            </button>
+          </div>
+        </div>
+
+        <!-- Stage C: Camera Unavailable / Permission Denied Fallback -->
+        <div id="camera-error-stage" class="camera-stage camera-error-stage hidden">
+          <div class="camera-error-icon" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+              <line x1="2" y1="2" x2="22" y2="22" />
+            </svg>
+          </div>
+          <h3 id="camera-error-title">Unable to access your camera</h3>
+          <p id="camera-error-message" class="muted"></p>
+          <div class="camera-error-actions">
+            <button type="button" id="btn-camera-retry" class="btn btn-outline">Try Again</button>
+            <button type="button" id="btn-camera-fallback" class="btn btn-primary">Open Device Camera / Photo Picker</button>
+          </div>
+        </div>
+
+        <canvas id="camera-canvas" class="hidden" aria-hidden="true"></canvas>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="./js/app.js?v=27"></script>
+</body>
+</html>

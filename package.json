@@ -1,0 +1,14 @@
+{
+  "name": "medilens",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Prescription photograph to clean medication schedule web app",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test backend/tests/*.test.mjs"
+  }
+}
